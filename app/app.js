@@ -512,10 +512,14 @@ async function enablePush() {
 }
 
 async function testPush() {
-  const reg = await navigator.serviceWorker.ready;
-  await reg.showNotification('🔔 Test immédiat', { body: "L'affichage des notifications fonctionne sur cet appareil.", icon: 'icons/icon-192.png' });
-  const { error } = await sb.from('push_requests').insert({});
-  paintNotifBox(error ? `Test en ligne impossible : ${error.message}` : 'Une 2ᵉ notification va arriver du robot en ligne d\'ici ~10 min, même si l\'app est fermée.');
+  // 1) Demande au robot en ligne (la vraie preuve : arrive même app fermée)
+  const { error } = await sb.from('push_requests').insert({ created_at: new Date().toISOString() });
+  // 2) Notification locale immédiate (peut être refusée par iOS quand l'app est au premier plan : sans gravité)
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification('🔔 Test immédiat', { body: "L'affichage des notifications fonctionne sur cet appareil.", icon: 'icons/icon-192.png' });
+  } catch { /* ignoré */ }
+  paintNotifBox(error ? `Test en ligne impossible : ${error.message}` : 'Demande envoyée : le robot en ligne t\'enverra une notification à son prochain passage, même app fermée.');
 }
 
 async function paintNotifBox(msg = '') {

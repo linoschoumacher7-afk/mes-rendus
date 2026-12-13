@@ -1,7 +1,7 @@
 // Service worker : permet à l'app de s'ouvrir hors connexion (dernières données connues).
 // + réception des notifications push et ouverture du bon écran au toucher.
-const CACHE = 'mes-rendus-v6';
-const SHELL = ['./', 'index.html', 'style.css?v=6', 'app.js?v=6', 'config.js', 'manifest.webmanifest',
+const CACHE = 'mes-rendus-v7';
+const SHELL = ['./', 'index.html', 'style.css?v=7', 'app.js?v=7', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

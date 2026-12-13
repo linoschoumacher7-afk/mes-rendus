@@ -8,7 +8,8 @@
     "test:local": "node --env-file=.env collector/index.js --dry --headed --debug",
     "relogin": "node --env-file=.env collector/index.js --relogin --headed",
     "icons": "node tools/make-icons.js",
-    "set-password": "node --env-file=.env tools/set-password.js"
+    "set-password": "node --env-file=.env tools/set-password.js",
+    "push-test": "node --env-file=.env tools/push-test.js"
   },
   "engines": {
     "node": ">=22"
