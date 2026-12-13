@@ -35,6 +35,15 @@ export function createDb() {
         ok(await sb.from('items').update({ removed: true, updated_at: new Date().toISOString() }).in('id', ids.slice(i, i + 100)));
       }
     },
+    async getGrades() {
+      return ok(await sb.from('grades').select('id,course_id,removed,points_num,points_den,modified_at'));
+    },
+    async upsertGrades(rows) {
+      for (let i = 0; i < rows.length; i += 200) ok(await sb.from('grades').upsert(rows.slice(i, i + 200)));
+    },
+    async markGradesRemoved(ids) {
+      if (ids.length) ok(await sb.from('grades').update({ removed: true, updated_at: new Date().toISOString() }).in('id', ids));
+    },
     async getCourses() {
       return ok(await sb.from('courses').select('*'));
     },

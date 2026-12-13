@@ -7,6 +7,7 @@
 import { Brightspace, SessionExpiredError } from './brightspace.js';
 import { login, NeedsHumanError, BadCredentialsError } from './login.js';
 import { fetchIcal, EXAM_RE } from './ical.js';
+import { courseGrades } from './grades.js';
 import { createDb, sessionStore } from './db.js';
 import { fingerprint } from './crypto.js';
 import { plainText, refFromUrl, row, dedupeIcal, priority, norm } from './normalize.js';
@@ -104,11 +105,14 @@ async function collectApi(bs, { prevById, courseCache }) {
 
   // 2) Devoirs et quiz par cours
   const items = [];
+  const grades = [];
+  const scanned = new Set();
   const toCheck = [];
   let forbidden = 0;
   for (const c of followed) {
     // Cours sans aucun devoir/quiz : revérifié une fois par heure seulement (moins de requêtes).
-    if (c.item_count === 0 && c.scanned_at && NOW - new Date(c.scanned_at) < 36e5) continue;
+    if (c.item_count === 0 && !c.grade_count && c.scanned_at && NOW - new Date(c.scanned_at) < 36e5) continue;
+    scanned.add(c.id);
     const before = items.length;
     const folders = await bs.dropboxFolders(c.id);
     if (folders === null) forbidden++;
@@ -154,6 +158,9 @@ async function collectApi(bs, { prevById, courseCache }) {
       });
     }
     c.item_count = items.length - before;
+    const g = await courseGrades(bs, c);
+    grades.push(...g);
+    c.grade_count = g.filter((x) => x.kind === 'item').length;
     c.scanned_at = NOW.toISOString();
   }
 
@@ -176,7 +183,7 @@ async function collectApi(bs, { prevById, courseCache }) {
     }
   }
 
-  return { items, courses, followed: followed.length, forbidden, requests: bs.requests };
+  return { items, grades, scanned, courses, followed: followed.length, forbidden, requests: bs.requests };
 }
 
 // ---------------------------------------------------------------- programme principal
@@ -237,13 +244,20 @@ async function main() {
     const gone = prev.filter((p) => !p.removed && !seen.has(p.id)
       && ((p.source === 'api' && api) || (p.source === 'ical' && icalKept)));
     await db.markRemoved(gone.map((p) => p.id));
-    if (api) await db.upsertCourses(api.courses.map(({ id, name, code, start_at, end_at, active, fetched_at, item_count, scanned_at }) =>
-      ({ id, name, code, start_at, end_at, active, fetched_at, item_count, scanned_at })));
+    if (api) {
+      await db.upsertCourses(api.courses.map(({ id, name, code, start_at, end_at, active, fetched_at, item_count, grade_count, scanned_at }) =>
+        ({ id, name, code, start_at, end_at, active, fetched_at, item_count, grade_count, scanned_at })));
+      // Notes : mise à jour + retrait de celles qui ont disparu (seulement pour les cours relus ce passage)
+      const prevGrades = await db.getGrades();
+      await db.upsertGrades(api.grades);
+      const seenG = new Set(api.grades.map((g) => g.id));
+      await db.markGradesRemoved(prevGrades.filter((g) => !g.removed && api.scanned.has(g.course_id) && !seenG.has(g.id)).map((g) => g.id));
+    }
     patch.last_error = errors.length ? errors.join(' | ').slice(0, 500) : null;
     if (errors.length) patch.last_error_at = NOW.toISOString();
     patch.counts = {
       items: rows.length, api: api?.items.length ?? null, ical: icalKept?.length ?? null,
-      courses: api?.followed ?? null, requests: api?.requests ?? null,
+      courses: api?.followed ?? null, requests: api?.requests ?? null, grades: api?.grades.length ?? null,
     };
     await db.setStatus(patch);
   }

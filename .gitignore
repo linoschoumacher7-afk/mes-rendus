@@ -5,3 +5,4 @@ node_modules/
 .session.enc
 debug/
 .DS_Store
+app/preview-data.json
