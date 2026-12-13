@@ -20,7 +20,7 @@ Utilisateur **débutant** : expliquer en français simple, instructions clic par
   - IDs : `api:devoir:<ou>:<folderId>`, `api:quiz:<ou>:<quizId>`, `ical:<sha1(uid)>`, `perso:<uuid>`.
 - `supabase/schema.sql` : tables `items` (écrite par le collecteur), `item_state` (fait/reporté, écrite par l'app),
   `courses`, `collector_status`, `vault` (illisible par l'app), `app_owner` (RLS : seul le propriétaire lit).
-- `app/` : PWA statique sans build (Cloudflare Pages, dossier de sortie `app`). supabase-js via esm.sh.
+- `app/` : PWA statique sans build, publiée par GitHub Pages (`.github/workflows/pages.yml`). supabase-js via esm.sh.
   Connexion par **code OTP à 6 chiffres** (pas de lien magique : les antivirus de messagerie le consomment). `?demo` = fausses données.
 
 ## Règles métier
