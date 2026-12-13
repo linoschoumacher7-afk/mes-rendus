@@ -1,0 +1,43 @@
+name: Collecteur
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'   # toutes les 10 min (GitHub peut retarder certains passages)
+  workflow_dispatch:
+    inputs:
+      force_login:
+        description: 'Forcer une nouvelle connexion Microsoft'
+        type: boolean
+        default: false
+
+concurrency:
+  group: collecteur
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'   # le navigateur n'est installé que si une reconnexion est nécessaire
+      - name: Collecte
+        run: node collector/index.js
+        env:
+          BRIGHTSPACE_URL: ${{ secrets.BRIGHTSPACE_URL }}
+          BRIGHTSPACE_EMAIL: ${{ secrets.BRIGHTSPACE_EMAIL }}
+          BRIGHTSPACE_PASSWORD: ${{ secrets.BRIGHTSPACE_PASSWORD }}
+          BRIGHTSPACE_ICAL_URL: ${{ secrets.BRIGHTSPACE_ICAL_URL }}
+          SESSION_KEY: ${{ secrets.SESSION_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          FORCE_LOGIN: ${{ inputs.force_login && '1' || '' }}

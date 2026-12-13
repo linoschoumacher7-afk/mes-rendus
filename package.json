@@ -1,0 +1,20 @@
+{
+  "name": "mes-rendus",
+  "private": true,
+  "type": "module",
+  "description": "Collecteur Brightspace + PWA « Mes Rendus »",
+  "scripts": {
+    "collect": "node collector/index.js",
+    "test:local": "node --env-file=.env collector/index.js --dry --headed --debug",
+    "relogin": "node --env-file=.env collector/index.js --relogin --headed",
+    "icons": "node tools/make-icons.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "node-ical": "^0.27.7",
+    "playwright": "^1.66.0"
+  }
+}
