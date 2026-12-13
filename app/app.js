@@ -1,5 +1,5 @@
 // Mes Rendus — app iPhone (PWA). JavaScript simple, sans outil de compilation.
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, VAPID_PUBLIC_KEY } from './config.js';
 
 const DEMO = new URLSearchParams(location.search).has('demo');
 const CACHE_KEY = 'mr-cache-v2';
@@ -211,12 +211,13 @@ async function load() {
       // Aperçu local : tes vraies données si app/preview-data.json existe (jamais publié), sinon données fictives.
       data = await fetch('preview-data.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null) || demoData();
     } else {
-      const [it, st, co, cs, gr] = await Promise.all([
+      const [it, st, co, cs, gr, se] = await Promise.all([
         sb.from('items').select('*').eq('removed', false),
         sb.from('item_state').select('*'),
         sb.from('courses').select('id,name,hidden,coef,active'),
         sb.from('collector_status').select('*').eq('id', 1).maybeSingle(),
         sb.from('grades').select('*').eq('removed', false),
+        sb.from('settings').select('*').eq('id', 1).maybeSingle(),
       ]);
       for (const r of [it, st, co, cs]) if (r.error) throw r.error;
       data = {
@@ -225,6 +226,7 @@ async function load() {
         stateById: Object.fromEntries(st.data.map((s) => [s.item_id, s])),
         courses: co.data,
         status: cs.data || {},
+        settings: se.error ? null : se.data,
         fetchedAt: new Date().toISOString(),
       };
       localStorage.setItem(CACHE_KEY, JSON.stringify(data));
@@ -464,9 +466,91 @@ function viewSettings() {
        ${st.last_error ? `<p class="caption">Dernière erreur (${esc(ago(st.last_error_at))}) : ${esc(st.last_error)}</p>` : ''}
        ${st.needs_human ? '<p class="caption">⚠️ Microsoft demande une vérification. Sur ton Mac, lance <b>npm run relogin</b> dans le dossier du projet (voir GUIDE.md).</p>' : ''}
        <div class="label">Notifications</div>
-       <div class="card pad"><p class="caption" style="margin:0">Arrivent en phase 2.</p></div>
+       <div class="card pad" id="notif-box"><p class="caption" style="margin:0">Vérification…</p></div>
+       <div class="card list kv" style="margin-top:12px">
+         <div class="row"><span class="k">Relance avant échéance</span>
+           <select id="remind" class="select" ${DEMO || !data?.settings ? 'disabled' : ''}>
+             ${[1, 2, 3, 5, 7, 10, 14].map((d) => `<option value="${d}" ${(data?.settings?.remind_days ?? 7) === d ? 'selected' : ''}>${d === 1 ? '1 jour' : `${d} jours`}</option>`).join('')}
+           </select></div>
+       </div>
+       <p class="caption">Tu es prévenu : nouveau devoir, quiz ou examen · date modifiée · nouvelle note · relance avant chaque échéance · robot en panne depuis plus d'1 h ou reconnexion Microsoft nécessaire.</p>
        ${DEMO ? '' : '<button class="btn danger" id="logout">Se déconnecter</button>'}
        <p class="caption">Mes Rendus · données privées, visibles par toi seul.</p>`;
+}
+
+// ================================================================== notifications push
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+function b64ToBytes(b64) {
+  const s = atob((b64 + '='.repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+}
+
+async function currentSubscription() {
+  const reg = await navigator.serviceWorker.ready;
+  return reg.pushManager.getSubscription();
+}
+
+async function saveSubscription(sub) {
+  const j = sub.toJSON();
+  const { error } = await sb.from('push_subscriptions').upsert({
+    endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth,
+    device: /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : 'Navigateur',
+  });
+  if (error) throw error;
+}
+
+async function enablePush() {
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') return paintNotifBox('Autorisation refusée. Réglages iPhone → Notifications → Mes Rendus → Autoriser.');
+  const reg = await navigator.serviceWorker.ready;
+  const sub = (await reg.pushManager.getSubscription())
+    || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC_KEY) });
+  await saveSubscription(sub);
+  paintNotifBox();
+}
+
+async function testPush() {
+  const reg = await navigator.serviceWorker.ready;
+  await reg.showNotification('🔔 Test immédiat', { body: "L'affichage des notifications fonctionne sur cet appareil.", icon: 'icons/icon-192.png' });
+  const { error } = await sb.from('push_requests').insert({});
+  paintNotifBox(error ? `Test en ligne impossible : ${error.message}` : 'Une 2ᵉ notification va arriver du robot en ligne d\'ici ~10 min, même si l\'app est fermée.');
+}
+
+async function paintNotifBox(msg = '') {
+  const box = document.getElementById('notif-box');
+  if (!box) return;
+  const note = msg ? `<p class="caption">${esc(msg)}</p>` : '';
+  if (DEMO) { box.innerHTML = '<p class="caption" style="margin:0">Indisponible en aperçu.</p>'; return; }
+  if (!isStandalone() && /iPhone|iPad/.test(navigator.userAgent)) {
+    box.innerHTML = '<p class="caption" style="margin:0">Sur iPhone, les notifications ne marchent que depuis l\'app installée : Safari → Partager → <b>Sur l\'écran d\'accueil</b>, puis ouvre-la depuis l\'icône.</p>';
+    return;
+  }
+  if (!pushSupported()) { box.innerHTML = '<p class="caption" style="margin:0">Ce navigateur ne gère pas les notifications push.</p>'; return; }
+  const sub = Notification.permission === 'granted' ? await currentSubscription().catch(() => null) : null;
+  if (sub) {
+    saveSubscription(sub).catch(() => {}); // garde l'abonnement à jour côté serveur
+    box.innerHTML = `<div class="notif-on"><span class="pill green">● Activées</span><span class="caption" style="margin:0">sur cet appareil</span></div>
+      <button class="btn ghost" id="push-test" style="margin-top:12px">Envoyer une notification test</button>${note}`;
+    document.getElementById('push-test').onclick = (e) => { e.target.disabled = true; testPush().catch((err) => paintNotifBox(err.message)); };
+  } else if (Notification.permission === 'denied') {
+    box.innerHTML = '<p class="caption" style="margin:0">Notifications bloquées. Réglages iPhone → Notifications → Mes Rendus → Autoriser, puis reviens ici.</p>';
+  } else {
+    box.innerHTML = `<p class="caption" style="margin:0 0 12px">Reçois une alerte pour chaque nouveauté, même app fermée.</p>
+      <button class="btn" id="push-on">Activer les notifications</button>${note}`;
+    document.getElementById('push-on').onclick = (e) => { e.target.disabled = true; enablePush().catch((err) => paintNotifBox(err.message)); };
+  }
+}
+
+function bindSettings() {
+  paintNotifBox();
+  const sel = document.getElementById('remind');
+  if (sel) sel.onchange = async () => {
+    const v = Number(sel.value);
+    const { error } = await sb.from('settings').update({ remind_days: v, updated_at: new Date().toISOString() }).eq('id', 1);
+    if (!error && data?.settings) data.settings.remind_days = v;
+  };
 }
 
 // ================================================================== connexion (code par e-mail)
@@ -514,6 +598,7 @@ function render() {
   if (!data && !offline) html = topBar() + '<div class="card pad"><p class="caption" style="margin:0">Chargement…</p></div>';
   $app.innerHTML = `<div class="view">${html}</div>`;
   for (const a of $tabbar.querySelectorAll('a')) a.classList.toggle('active', a.dataset.tab === tab);
+  if (tab === 'settings') bindSettings();
   document.getElementById('logout')?.addEventListener('click', async () => {
     await sb.auth.signOut();
     localStorage.removeItem(CACHE_KEY);

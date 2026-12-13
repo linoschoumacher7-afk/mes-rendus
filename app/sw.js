@@ -1,7 +1,7 @@
 // Service worker : permet à l'app de s'ouvrir hors connexion (dernières données connues).
-// Les notifications push seront ajoutées en phase 2.
-const CACHE = 'mes-rendus-v5';
-const SHELL = ['./', 'index.html', 'style.css?v=5', 'app.js?v=5', 'config.js', 'manifest.webmanifest',
+// + réception des notifications push et ouverture du bon écran au toucher.
+const CACHE = 'mes-rendus-v6';
+const SHELL = ['./', 'index.html', 'style.css?v=6', 'app.js?v=6', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -29,4 +29,29 @@ self.addEventListener('fetch', (e) => {
       .catch(() => caches.match(e.request, { ignoreSearch: url.origin === self.location.origin })
         .then((r) => r || caches.match('index.html')))
   );
+});
+
+// ---------------------------------------------------------------- notifications push
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'Mes Rendus', body: e.data?.text() || '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Mes Rendus', {
+    body: d.body || '',
+    icon: 'icons/icon-192.png',
+    badge: 'icons/icon-192.png',
+    tag: d.tag,
+    data: { url: d.url || './' },
+  }));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const target = new URL(e.notification.data?.url || './', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) {
+      if ('focus' in w) { await w.focus(); if ('navigate' in w) await w.navigate(target).catch(() => {}); return; }
+    }
+    await self.clients.openWindow(target);
+  })());
 });

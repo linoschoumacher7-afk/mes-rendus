@@ -23,6 +23,13 @@ Utilisateur **débutant** : expliquer en français simple, instructions clic par
 - `app/` : PWA statique sans build, publiée par GitHub Pages (`.github/workflows/pages.yml`). supabase-js via esm.sh.
   Connexion **e-mail + mot de passe de l'app** (le gratuit Supabase n'autorise pas à mettre un code dans l'e-mail ; un lien magique s'ouvrirait dans Safari, pas dans la PWA). Mot de passe choisi via `npm run set-password` (Terminal). Inscriptions désactivées. `?demo` = fausses données.
 
+## Notifications (phase 2)
+- `collector/notify.js` : événements (nouveau devoir/quiz/examen, date modifiée, nouvelle note, relance J-`settings.remind_days`,
+  panne > 1 h, reconnexion Microsoft, mot de passe refusé) → clé unique dans `notif_log` (jamais 2 fois). Max 8 par passage.
+- Abonnements dans `push_subscriptions` (écrits par l'app). Bouton test = notif locale + ligne `push_requests` envoyée au passage suivant.
+- Clés VAPID : publique dans `app/config.js`, privée dans `.env` + secret GitHub `VAPID_PRIVATE_KEY`.
+- `.github/workflows/keepalive.yml` réactive chaque lundi les workflows planifiés (pause GitHub après 60 j sans activité).
+
 ## Règles métier
 - Priorité selon la date limite uniquement : 🔴 < 48 h ou dépassée avec dépôt tardif possible (fin de dépôt future,
   ou pas de fin et retard < 14 j) ; 🟠 48 h–7 j ; ⚪ > 7 j ou sans date. Seuils réglables (phase 3).
@@ -35,6 +42,6 @@ Utilisateur **débutant** : expliquer en français simple, instructions clic par
 - `npm run icons` : régénère les icônes.
 
 ## Phases
-0 ✅ vérifs · 1 ⏳ échéances dans l'app · 2 notifications push (web-push, VAPID, test, relance J-7, panne > 1 h)
+0 ✅ vérifs · 1 ✅ échéances + notes dans l'app · 2 ⏳ notifications push (web-push, VAPID, test, relance J-7, panne > 1 h)
 · 3 notes/moyennes, fait/reporter/tâches perso, réglages · 4 mails école (Graph, sinon alternative)
 · 5 après ≥ 1 semaine fiable : rappeler à l'utilisateur de supprimer lui-même son ancien brief de 9h30.

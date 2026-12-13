@@ -1,0 +1,23 @@
+name: Maintien en vie
+
+# GitHub met en pause les tâches planifiées d'un dépôt sans activité depuis 60 jours.
+# Chaque lundi, ce workflow les réactive (sans créer de commit), ce qui remet le compteur à zéro.
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Réactiver les workflows planifiés
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wf in collect.yml keepalive.yml; do
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$wf/enable" && echo "$wf : OK"
+          done

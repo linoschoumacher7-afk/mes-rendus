@@ -12,6 +12,7 @@ import { createDb, sessionStore } from './db.js';
 import { fingerprint } from './crypto.js';
 import { plainText, refFromUrl, row, dedupeIcal, priority, norm } from './normalize.js';
 import { log, logPrivate, IS_CI } from './log.js';
+import { itemEvents, reminderEvents, gradeEvents, healthEvents, sendAll } from './notify.js';
 
 const args = new Set(process.argv.slice(2));
 const DRY = args.has('--dry');
@@ -238,6 +239,7 @@ async function main() {
   const rows = [...(api?.items || []), ...(icalKept || [])].map(row);
 
   // D) Écriture
+  let prevGrades = [];
   if (db) {
     await db.upsertItems(rows);
     const seen = new Set(rows.map((r) => r.id));
@@ -248,7 +250,7 @@ async function main() {
       await db.upsertCourses(api.courses.map(({ id, name, code, start_at, end_at, active, fetched_at, item_count, grade_count, scanned_at }) =>
         ({ id, name, code, start_at, end_at, active, fetched_at, item_count, grade_count, scanned_at })));
       // Notes : mise à jour + retrait de celles qui ont disparu (seulement pour les cours relus ce passage)
-      const prevGrades = await db.getGrades();
+      prevGrades = await db.getGrades();
       await db.upsertGrades(api.grades);
       const seenG = new Set(api.grades.map((g) => g.id));
       await db.markGradesRemoved(prevGrades.filter((g) => !g.removed && api.scanned.has(g.course_id) && !seenG.has(g.id)).map((g) => g.id));
@@ -260,6 +262,23 @@ async function main() {
       courses: api?.followed ?? null, requests: api?.requests ?? null, grades: api?.grades.length ?? null,
     };
     await db.setStatus(patch);
+
+    // F) Notifications push (une erreur ici ne doit jamais casser la collecte)
+    try {
+      const ctx = await db.getNotifContext();
+      if (ctx.ready) {
+        const live = [...rows, ...prev.filter((p) => p.source === 'perso' && !p.removed)];
+        const events = [
+          ...healthEvents({ status, patch, errors, now: NOW }),
+          ...itemEvents({ prev, rows, now: NOW }),
+          ...(api ? gradeEvents({ prevGrades, grades: api.grades }) : []),
+          ...reminderEvents({ items: live, doneIds: ctx.doneIds, remindDays: ctx.remindDays, now: NOW }),
+        ];
+        const r = await sendAll({ sb: db.sb, events, tests: ctx.testIds.length });
+        await db.markTestsDone(ctx.testIds);
+        if (r.events || ctx.testIds.length) log(`Notifications : ${r.events ?? 0} nouvelles, ${ctx.testIds.length} test(s), ${r.sent} envoi(s) vers ${r.devices ?? 0} appareil(s)`);
+      }
+    } catch (e) { log(`⚠️ Notifications : ${e.message}`); }
   }
 
   // E) Résumé (les logs sont publics : uniquement des nombres)

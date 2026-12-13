@@ -11,6 +11,7 @@ export function createDb() {
   const ok = ({ data, error }) => { if (error) throw new Error(`Supabase : ${error.message}`); return data; };
 
   return {
+    sb,
     async getVault(k) {
       const d = ok(await sb.from('vault').select('value').eq('key', k).maybeSingle());
       return d?.value ?? null;
@@ -43,6 +44,22 @@ export function createDb() {
     },
     async markGradesRemoved(ids) {
       if (ids.length) ok(await sb.from('grades').update({ removed: true, updated_at: new Date().toISOString() }).in('id', ids));
+    },
+    async getNotifContext() {
+      const [st, set, req] = await Promise.all([
+        sb.from('item_state').select('item_id,done').eq('done', true),
+        sb.from('settings').select('remind_days').eq('id', 1).maybeSingle(),
+        sb.from('push_requests').select('id').is('done_at', null),
+      ]);
+      return {
+        doneIds: new Set((st.data || []).map((x) => x.item_id)),
+        remindDays: set.data?.remind_days ?? 7,
+        testIds: (req.data || []).map((x) => x.id),
+        ready: !set.error && !req.error,
+      };
+    },
+    async markTestsDone(ids) {
+      if (ids.length) ok(await sb.from('push_requests').update({ done_at: new Date().toISOString() }).in('id', ids));
     },
     async getCourses() {
       return ok(await sb.from('courses').select('*'));
