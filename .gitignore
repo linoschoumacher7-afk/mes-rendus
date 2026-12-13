@@ -6,3 +6,4 @@ node_modules/
 debug/
 .DS_Store
 app/preview-data.json
+app/apercu.html
