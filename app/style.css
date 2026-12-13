@@ -205,7 +205,6 @@ h2 { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
 .login p { color: var(--text2); font-size: 14px; }
 .field { width: 100%; padding: 15px 16px; border-radius: 16px; border: 1px solid var(--line2); background: rgba(255, 255, 255, 0.04); font-size: 16px; margin-top: 10px; outline: none; }
 .field:focus { border-color: rgba(139, 140, 248, 0.6); box-shadow: 0 0 0 4px rgba(139, 140, 248, 0.15); }
-.field.code { text-align: center; letter-spacing: .4em; font-size: 24px; font-variant-numeric: tabular-nums; }
 .error { color: var(--red); font-size: 13px; margin-top: 8px; }
 
 /* ---------- Barre d'onglets flottante ---------- */

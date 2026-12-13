@@ -7,7 +7,8 @@
     "collect": "node collector/index.js",
     "test:local": "node --env-file=.env collector/index.js --dry --headed --debug",
     "relogin": "node --env-file=.env collector/index.js --relogin --headed",
-    "icons": "node tools/make-icons.js"
+    "icons": "node tools/make-icons.js",
+    "set-password": "node --env-file=.env tools/set-password.js"
   },
   "engines": {
     "node": ">=22"

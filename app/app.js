@@ -470,47 +470,33 @@ function viewSettings() {
 }
 
 // ================================================================== connexion (code par e-mail)
-function viewLogin(step = 'email', error = '') {
+function viewLogin(error = '') {
   const email = localStorage.getItem('mr-email') || '';
   $tabbar.hidden = true;
   $app.innerHTML = `
     <div class="login view">
       <img src="icons/apple-touch-icon.png" alt="">
       <h1>Mes Rendus</h1>
-      ${step === 'email' ? `
-        <p>Entre ton adresse e-mail pour recevoir un code de connexion.</p>
-        <form id="f-email">
-          <input class="field" type="email" id="email" autocomplete="email" placeholder="prenom.nom@…" value="${esc(email)}" required>
-          <button class="btn" type="submit">Recevoir un code</button>
-        </form>` : `
-        <p>Code envoyé à <b>${esc(email)}</b>.<br>Regarde aussi dans les courriers indésirables.</p>
-        <form id="f-code">
-          <input class="field code" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="••••••" required>
-          <button class="btn" type="submit">Valider</button>
-          <button class="btn ghost" type="button" id="restart">Changer d'adresse</button>
-        </form>`}
+      <p>Connecte-toi une seule fois : l'app s'en souviendra.</p>
+      <form id="f-login">
+        <input class="field" type="email" id="email" autocomplete="username" placeholder="prenom.nom@…" value="${esc(email)}" required>
+        <input class="field" type="password" id="pw" autocomplete="current-password" placeholder="Mot de passe de l'app" required>
+        <button class="btn" type="submit">Se connecter</button>
+      </form>
       ${error ? `<div class="error">${esc(error)}</div>` : ''}
     </div>`;
 
-  document.getElementById('f-email')?.addEventListener('submit', async (e) => {
+  document.getElementById('f-login').addEventListener('submit', async (e) => {
     e.preventDefault();
     const em = document.getElementById('email').value.trim().toLowerCase();
     localStorage.setItem('mr-email', em);
     e.submitter.disabled = true;
-    const { error: err } = await sb.auth.signInWithOtp({ email: em, options: { shouldCreateUser: false } });
-    if (err) return viewLogin('email', /signups? not allowed/i.test(err.message) ? 'Adresse non autorisée.' : err.message);
-    viewLogin('code');
-  });
-  document.getElementById('f-code')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    e.submitter.disabled = true;
-    const { data: d, error: err } = await sb.auth.verifyOtp({ email, token: document.getElementById('code').value.trim(), type: 'email' });
-    if (err) return viewLogin('code', 'Code incorrect ou expiré.');
+    const { data: d, error: err } = await sb.auth.signInWithPassword({ email: em, password: document.getElementById('pw').value });
+    if (err) return viewLogin(/invalid/i.test(err.message) ? 'E-mail ou mot de passe incorrect.' : err.message);
     session = d.session;
     route();
     load();
   });
-  document.getElementById('restart')?.addEventListener('click', () => viewLogin('email'));
 }
 
 // ================================================================== navigation

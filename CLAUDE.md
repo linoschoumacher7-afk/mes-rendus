@@ -21,7 +21,7 @@ Utilisateur **débutant** : expliquer en français simple, instructions clic par
 - `supabase/schema.sql` : tables `items` (écrite par le collecteur), `item_state` (fait/reporté, écrite par l'app),
   `courses`, `collector_status`, `vault` (illisible par l'app), `app_owner` (RLS : seul le propriétaire lit).
 - `app/` : PWA statique sans build, publiée par GitHub Pages (`.github/workflows/pages.yml`). supabase-js via esm.sh.
-  Connexion par **code OTP à 6 chiffres** (pas de lien magique : les antivirus de messagerie le consomment). `?demo` = fausses données.
+  Connexion **e-mail + mot de passe de l'app** (le gratuit Supabase n'autorise pas à mettre un code dans l'e-mail ; un lien magique s'ouvrirait dans Safari, pas dans la PWA). Mot de passe choisi via `npm run set-password` (Terminal). Inscriptions désactivées. `?demo` = fausses données.
 
 ## Règles métier
 - Priorité selon la date limite uniquement : 🔴 < 48 h ou dépassée avec dépôt tardif possible (fin de dépôt future,
